@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PC Reactor HUD</title>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}
+</script>
+<style>
+:root{color-scheme:dark;--ink:#e5f5ff;--muted:#8fa7be;--a:#49f5d5;--b:#73b8ff;--line:#23384a;--panel:#0d1928de;--mono:Consolas,monospace}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 30% 30%,#102638,transparent 58%),#060d17;font:14px 'Segoe UI',sans-serif}
+button,input{font:inherit;color:inherit;border-radius:8px;border:1px solid var(--line);background:#142437;padding:9px 14px}
+button{cursor:pointer;font-weight:500;transition:background .18s,border-color .18s}
+button:hover:not(:disabled){background:#203a4b;border-color:var(--a)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--a)}
+header,.row,.tabs,.status,.brand,.metric>div,footer{display:flex;align-items:center;gap:12px}
+.spread,footer,.metric>div{justify-content:space-between}
+header{height:76px;padding:0 28px;border-bottom:1px solid var(--line);background:#080f1beb;justify-content:space-between}
+.brand{font-weight:700;letter-spacing:1.6px;font-size:18px}.brand svg{color:var(--a);filter:drop-shadow(0 0 8px #49f5d550)}
+.brand b{color:var(--a)}.tabs{height:100%;gap:8px}
+.tabs button{height:100%;border:0;border-radius:0;border-bottom:2px solid transparent;background:none;padding:0 18px;color:var(--muted)}
+.tabs button.active{border-color:var(--a);color:var(--a);background:linear-gradient(transparent,#49f5d511)}
+.status,#clock,.small,.kicker,footer{font:12px var(--mono);color:var(--muted)}
+.status:before,.dot{content:'';background:currentColor;width:7px;height:7px;border-radius:50%;box-shadow:0 0 10px currentColor}
+.live{color:var(--a)}#clock{border-left:1px solid var(--line);padding-left:18px;margin-left:6px;font-size:15px}
+main{height:calc(100vh - 76px);min-height:595px;display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,29vw,425px);gap:16px;padding:20px 24px 22px}
+.left,aside{display:grid;gap:16px;min-height:0}.left{grid-template-rows:1fr 144px}aside{grid-template-rows:auto minmax(122px,1fr) auto;gap:12px;overflow:auto}
+.panel,dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:inset 0 1px #ffffff04,0 6px 20px #0002}
+#stage{position:relative;overflow:hidden;isolation:isolate;background:radial-gradient(circle at center,#0f425844,transparent 58%),linear-gradient(#11203080,#09131f)}
+#stage:before{content:'';position:absolute;inset:0;background-image:linear-gradient(#63cbf40a 1px,transparent 1px),linear-gradient(90deg,#63cbf40a 1px,transparent 1px);background-size:42px 42px;z-index:-1}
+#space{position:absolute;inset:0;touch-action:none}canvas{display:block}
+.top,footer{position:absolute;left:22px;right:22px;pointer-events:none}.top{top:20px}.top button{pointer-events:auto}
+.kicker{color:var(--a);font-size:11px;letter-spacing:1.7px}
+h1,h2,h3,p{margin:0}h1{font-weight:500;font-size:23px;margin-top:4px}h2{font-size:17px;font-weight:600}h3{font-size:14px;font-weight:500}
+footer{bottom:17px}.legend{gap:8px}.legend i{color:var(--a)}.legend i:last-of-type{color:#ba97ff}
+#sound{display:flex;gap:8px;align-items:center;background:#0c1e30}#sound[aria-pressed=true]{color:var(--a);border-color:var(--a)}
+#offline,#xray{display:grid;place-content:center;text-align:center;height:100%;color:var(--muted);padding:30px;line-height:1.7}
+#xray{height:calc(100vh - 76px);display:block;overflow:auto;text-align:left;padding:22px 28px}
+#xray h1{color:var(--ink)}#xray input{width:auto;accent-color:var(--a)}
+#inventory{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:15px;align-items:start;margin-top:18px}
+#inventory article{padding:18px;min-width:0}#inventory h2{color:var(--a)}
+.pair{display:grid;grid-template-columns:37% 1fr;gap:10px;margin:5px 0;font-size:13px}
+.pair b{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
+.device{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.slot{display:inline-block;padding:6px 10px;border:1px dashed var(--muted);border-radius:6px;margin:4px}
+.slot.used{color:var(--a);border:1px solid #2abda4;background:#123d41}
+#screenStats{display:flex;gap:24px;margin:12px 0;color:var(--a);font:21px var(--mono)}
+#screenStats small{display:block;font:12px 'Segoe UI';color:var(--muted)}
+#topApps{white-space:pre-line}#clearTime{font-size:12px;padding:5px 10px}
+#offline{position:absolute;inset:0;pointer-events:none}#offline strong{color:var(--a);font-size:18px}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.metric{padding:15px 18px 0;overflow:hidden;position:relative}.metric strong{font:30px var(--mono);color:var(--tint)}
+.metric>div{margin-bottom:6px}.metric svg{position:absolute;width:100%;height:44px;bottom:0;left:0;color:var(--tint)}
+.metric h3{color:var(--muted)}.metric .small{font-size:11px}
+.processes{display:flex;flex-direction:column;overflow:hidden}
+.sectionHead{padding:17px 18px 14px}.count{color:var(--a);font:13px var(--mono)}
+.cols{display:grid;grid-template-columns:1fr 58px 78px;align-items:center;text-align:right}
+.cols>:first-child{text-align:left;min-width:0}
+.labels{padding:8px 18px;color:var(--muted);font:12px var(--mono);background:#07111d88;border-block:1px solid var(--line)}
+.labels button{background:none;border:none;padding:0;color:inherit;text-align:right}.labels button.sorted{color:var(--a)}
+#list{overflow:auto;scrollbar-width:thin;scrollbar-color:#294258 transparent;flex:1}
+.proc{width:100%;padding:10px 16px 10px 18px;border:0;border-bottom:1px solid #1b2b3c;border-radius:0;background:transparent;font:13px var(--mono)}
+.proc span:first-child{font:14px 'Segoe UI';white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.proc span:last-child{color:#bbabff}.proc span:nth-child(2){color:var(--a)}
+.proc.chosen{background:#183544;box-shadow:inset 3px 0 var(--a)}
+#card{position:absolute;z-index:2;bottom:48px;left:22px;width:270px;padding:16px;background:#0c1c2bed;backdrop-filter:blur(18px);border-color:#36647a}
+#appName{overflow-wrap:anywhere}#card p{margin:10px 0 14px}.close{padding:2px 8px;font-size:18px;background:transparent}
+.danger{background:#3a1e2b;color:#ff9baf;border-color:#723847}
+.unlock{padding:17px 18px;display:grid;gap:12px}
+#drop{padding:16px 4px;border:1px dashed #365769;border-radius:10px;background:#0a1925;color:#9bbace;text-align:center;font-size:13px}
+#drop.over{border-color:var(--a);color:var(--a)}input{background:#07111d;width:100%;min-width:0}
+.actions{display:flex;gap:8px}.actions button{flex:1;padding:9px 5px}
+.primary{background:var(--a);color:#082322;border-color:var(--a);font-weight:600}
+.primary:hover:not(:disabled){background:#a3ffea}
+dialog{width:min(500px,90%);padding:24px;color:var(--ink);background:#101e2d}
+dialog::backdrop{background:#020610aa;backdrop-filter:blur(5px)}
+#desc{white-space:pre-line;overflow-wrap:anywhere;line-height:1.6;margin:16px 0 22px;max-height:55vh;overflow:auto}
+#toast{position:fixed;z-index:5;left:50%;transform:translateX(-50%);padding:15px 20px;background:#102639f7;width:min(460px,85%);border:1px solid #36786f;border-radius:12px}
+#forecast{padding:14px 17px;min-width:0}
+#forecast .kicker{font-size:10px}
+#launchStatus{margin-top:9px;overflow-wrap:anywhere;line-height:1.4;color:var(--muted)}
+#launchStatus.starting{color:var(--ink)}
+#launchStatus.done{color:#60f7ac;animation:finish .35s ease}
+@keyframes finish{from{opacity:.35;transform:translateY(3px)}}
+#launchHistory:not(:empty){border-top:1px solid var(--line);margin-top:9px;padding-top:5px}
+#launchHistory .row{padding:3px 0;color:#acc2d7;font-size:12px}
+#launchHistory span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#launchHistory time{font:12px var(--mono);color:#75dbc2;white-space:nowrap}
+#progress::-webkit-progress-value{transition:width .4s linear}
+.tabs button{white-space:nowrap;flex-shrink:0}
+@media(max-height:755px){#forecast{padding:10px 14px}#launchHistory .row{padding:1px 0}}
+progress{width:100%;height:6px;accent-color:var(--a)}#toast{bottom:18px;text-align:center}
+@media(max-height:730px){header{height:60px}main{height:calc(100vh - 60px);padding:12px;gap:12px}.left{grid-template-rows:1fr 122px}.metric svg{height:32px}.unlock{gap:8px}#drop{padding:9px}}
+@media(max-width:1100px){#clock,.legend{display:none}.metric{padding-inline:12px}.small{font-size:11px}header{padding:0 16px}.tabs button{padding:0 8px}main{padding-inline:14px}}
+#diagnostics{margin:18px auto;width:calc(100% - 48px);max-width:1350px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:15px;padding-bottom:24px}
+#diagnostics>.row,#journal,#incident{grid-column:1/-1}
+#diagnostics>section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0}
+#diagnostics #journal{margin:0}
+#diagnostics #incident{margin:0}
+#diagButton.alert::after{content:'';display:inline-block;border-radius:50%;width:7px;height:7px;background:#ff756a;margin-left:7px}
+@media(max-width:850px){#diagnostics{grid-template-columns:1fr}.brand span,#connection{display:none}}
+#diagnostics p,#frames,#autoruns{white-space:pre-line;line-height:1.6;margin:8px 0;overflow-wrap:anywhere}
+#diagnostics summary{cursor:pointer;color:var(--b)}
+#diagnostics #incident{background:#351724;border:1px solid #b6415c;border-radius:12px;padding:14px;color:#ffb7c5}
+#diagButton.alert,#warning{color:#ff937f;border-color:#cb533e}
+#demoTag{color:#ffd368;letter-spacing:2px}
+#heatRows>p{font:13px/1.7 var(--mono);padding:7px 10px;background:#112538;border-radius:7px}
+#heatRows .hot{color:#ff9472;background:#391d22}
+#restoreList button{margin-top:8px}
+@media(max-width:1100px){.brand{font-size:14px}#diagButton{max-width:155px}.tabs{gap:0}}
+</style></head>
+<body>
+<header>
+<div class="brand"><svg width="38" height="40" viewBox="0 0 40 42" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 2 37 12V30L20 40 3 30V12Z M20 9 31 15V27L20 33 9 27V15Z"/><path d="M20 9V2M31 27l6 3M9 27l-6 3"/><circle cx="20" cy="21" r="5" fill="currentColor"/></svg><span>PC REACTOR <b>HUD</b></span></div>
+<nav class="tabs" aria-label="Экраны"><button id="reactor" class="active">3D Реактор</button><button id="hardware">Железо (X-Ray)</button><button id="diagButton">Диагностика</button></nav>
+<div class="row"><span id="connection" class="status">Подключение</span><time id="clock"></time></div>
+</header>
+<div id="diagnostics" hidden>
+<div class="row spread"><h1>Диагностика</h1><b id="demoTag"></b></div>
+<section id="incident" hidden><h2 id="incidentTitle"></h2><p id="report"></p><details><summary>Чёрный ящик · последние 10 с</summary><div class="small" id="frames"></div></details></section>
+<p id="journal" class="small"></p>
+<section><div class="row spread"><h2>Тепловой радар</h2><span class="kicker">05 / ΔT</span></div>
+<div id="heatRows"></div><p id="warning"></p><div id="culprits"></div><div id="restoreList"></div></section>
+<section><div class="row spread"><h2>Готовность системы</h2><strong class="live" id="etaBoot"></strong></div>
+<p id="bootText"></p><details><summary id="startupCount"></summary><div id="autoruns" class="small"></div></details>
+<p>Нагрузка с запуска HUD</p><span class="small">Период до запуска программы не наблюдался</span><p id="ranking" class="small"></p></section></div>
+<main id="dashboard">
+<section class="left">
+<div id="stage" class="panel">
+<div id="space"></div>
+<div class="top row spread"><div><div class="kicker">01 / МОНИТОРИНГ</div><h1>Ядро системы</h1></div>
+<button id="sound" aria-pressed="false"><svg width="17" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 7v4m4-8v12M10 5v8m4-6v4"/></svg><span id="soundText">Гул выкл.</span></button></div>
+<div id="offline"><strong id="reason">Подключение 3D…</strong><span id="hint"></span></div>
+<div id="card" class="panel" hidden><div class="row spread"><h2 id="appName"></h2><button class="close" id="dismiss" aria-label="Закрыть">×</button></div><p id="detail" class="small"></p><button class="danger" id="end">Завершить процесс</button></div>
+<footer><span id="instructions">Вращение мышью · Колесо для масштаба</span><span class="legend row"><i class="dot"></i> CPU · скорость <i class="dot"></i> RAM · размер</span></footer>
+</div>
+<div class="metrics">
+<div class="panel metric" style="--tint:var(--a)"><div><h3>Процессор</h3><span class="small">CPU</span></div><div><strong id="cpu">—</strong></div><svg id="gcpu"></svg></div>
+<div class="panel metric" style="--tint:#ba97ff"><div><h3>Память</h3><span class="small">RAM</span></div><div><strong id="ram">—</strong><span class="small" id="used"></span></div><svg id="gram"></svg></div>
+<div class="panel metric" style="--tint:var(--b)"><div><h3>Чтение диска</h3><span class="small">МБ/с</span></div><div><strong id="rate">—</strong><span class="small" id="gpu"></span></div><svg id="grate"></svg></div>
+</div>
+</section>
+<aside>
+<section class="panel" id="forecast">
+<div class="row spread"><h2>Запуск приложений</h2><span class="kicker">03 / ЗАПУСК</span></div>
+<p id="launchStatus" aria-live="polite">Ожидание запуска</p>
+<progress id="progress" max="100" aria-label="Оценка запуска" hidden></progress>
+<div id="launchHistory" aria-label="Последние запуски за сеанс"></div>
+</section>
+<div class="panel processes"><div class="sectionHead row spread"><h2>Процессы</h2><span class="count" id="count"></span></div>
+<div class="cols labels"><span>Приложение</span><button id="sortCpu">CPU</button><button id="sortRam" class="sorted">RAM ↓</button></div>
+<div id="list"></div></div>
+<section class="panel unlock"><div class="row spread"><h2>Разблокировка</h2><span class="kicker">07 / ФАЙЛЫ</span></div>
+<div id="drop">Перетащите сюда файл или папку</div>
+<input id="path" spellcheck="false" placeholder="Полный путь к объекту" aria-label="Путь к файлу или папке">
+<div class="actions"><button id="file">Файл</button><button id="folder">Папка</button><button class="primary" id="check">Проверить</button></div>
+</section>
+</aside></main>
+<section id="xray" hidden>
+<div class="row spread"><div><span class="kicker">08 / X-RAY</span><h1>Железо</h1></div>
+<button id="copyConfig" class="primary" disabled>Скопировать конфиг</button></div>
+<div id="hwState" role="status"></div><div id="inventory"></div></section>
+<dialog id="modal"><h2 id="title"></h2><p id="desc"></p><form class="row spread" method="dialog"><button value="cancel" autofocus id="cancel">Отмена</button><button value="yes" class="danger" id="yes"></button></form></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), token=location.hash.slice(1);
+history.replaceState(null,'',location.pathname);
+const show=(id,s)=>{$(id).textContent=s};
+let timer,latest,chosen,pinned=false,sort='ram',socket;
+function notice(message){
+  show('toast',message); $('toast').hidden=false; clearTimeout(timer);
+  timer=setTimeout(()=>$('toast').hidden=true,5500);
+}
+function node(tag,value,cls){
+  const el=document.createElement(tag);
+  if(value!==null)el.textContent=value;
+  if(cls)el.className=cls;
+  return el;
+}
+let loadingSpecs=false,specsTimer,previousSpecs='';
+async function hardwarePage(){
+  if(loadingSpecs||$('xray').hidden)return;
+  loadingSpecs=true;
+  if(!previousSpecs)show('hwState','Читаем характеристики Windows…');
+  try{
+    const response=await fetch('/api/hardware-specs',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+    if(!response.ok)throw Error('Ошибка запроса');
+    const data=await response.json(),current=JSON.stringify(data);
+    show('hwState','Общий статус накопителей · полный SMART не считывается');
+    if(current!==previousSpecs){
+      const frag=document.createDocumentFragment();
+      for(const [title,items] of Object.entries(data.groups)){
+        const box=node('article',null,'panel');box.append(node('h2',title));
+        for(const item of items){
+          const device=node('div',null,'device');
+          for(const [k,v] of Object.entries(item)){
+            const line=node('div',null,'pair');line.append(node('span',k),node('b',v));device.append(line);
+          }
+          box.append(device);
+        }
+        if(title==='Оперативная память'){
+          box.append(node('div',data.slots.length?'Слоты · условная схема':'Слоты · нет данных','small'));
+          for(const val of data.slots)box.append(node('span',val,'slot'+(val==='Свободно'?'':' used')));
+        }
+        frag.append(box);
+      }
+      $('inventory').replaceChildren(frag);previousSpecs=current;$('copyConfig').disabled=false;
+    }
+  }catch(e){show('hwState','Характеристики недоступны. Повторяем запрос…')}
+  finally{loadingSpecs=false;clearTimeout(specsTimer);if(!$('xray').hidden)specsTimer=setTimeout(hardwarePage,5000)}
+}
+$('copyConfig').onclick=async()=>{
+  try{await api('copy-config',{include_network:false});notice('Конфигурация скопирована без IP и MAC')}
+  catch(e){notice(e.message)}
+};
+function tab(id){
+  for(const [button,page] of [['reactor','dashboard'],['hardware','xray'],['diagButton','diagnostics']]){
+    $(page).hidden=button!==id;
+    $(button).classList.toggle('active',button===id);
+    $(button).setAttribute('aria-pressed',String(button===id));
+  }
+  clearTimeout(specsTimer);
+  if(id==='hardware')hardwarePage();
+  window.scrollTo(0,0);
+}
+for(const id of ['reactor','hardware','diagButton'])$(id).onclick=()=>tab(id);
+async function api(name,body={}){
+  const response=await fetch('/api/'+name,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const data=await response.json();
+  if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'Запрос отклонён');
+  return data;
+}
+const modal=$('modal');
+function ask(title,body,label){
+  show('title',title); show('desc',body); show('yes',label||''); $('yes').hidden=!label;
+  show('cancel',label?'Отмена':'Закрыть'); modal.returnValue='cancel'; modal.showModal();
+  return new Promise(resolve=>modal.onclose=()=>resolve(modal.returnValue==='yes'));
+}
+async function explorer(rows){
+  if(!rows.some(p=>p.name.toLowerCase()==='explorer.exe'))return true;
+  return ask('Затронут Проводник Windows','Могут исчезнуть рабочий стол, панель задач и окна папок. Сохраните работу.','Продолжить');
+}
+const ref=p=>({pid:p.pid,created:p.created}), key=p=>p.pid+'@'+p.created;
+const mb=n=>Math.round(n/1048576)+' МБ';
+function select(p,pin){
+  chosen=p; pinned=pin; $('card').hidden=!p;
+  if(!p)return;
+  show('appName',p.name); show('detail','PID '+p.pid+' · '+mb(p.ram)+' · '+p.cpu.toFixed(1)+'% CPU');
+  $('end').disabled=p.protected;
+  show('end',p.protected?'Защищённый процесс':'Завершить процесс');
+}
+$('dismiss').onclick=()=>select(null,false);
+let pending=false;
+function action(fn){
+  return async()=>{
+    if(pending)return;
+    pending=true;
+    try{await fn()}catch(e){notice(e.message)}finally{pending=false}
+  };
+}
+$('end').onclick=action(()=>endProcess(chosen));
+async function endProcess(p){
+  if(!p||p.protected)return;
+  const label=p.name+' · PID '+p.pid;
+  if(!await ask('Закрыть приложение?',label+'\nНесохранённые данные могут быть потеряны.','Закрыть мягко')||!await explorer([p]))return;
+  const body={...ref(p),confirmed:true,explorer:true};
+  let result=await api('terminate',body);
+  if(result.force_code){
+    if(!await ask('Процесс не закрылся',label+'\nПринудительное завершение может привести к потере данных.','Завершить принудительно'))return;
+    result=await api('terminate',{...body,force_code:result.force_code});
+  }
+  notice(result.message);select(null,false);
+}
+function setPath(value){
+  if(value){$('path').value=value;tab('reactor')}
+  else notice('Полный путь не получен. Используйте кнопку выбора.');
+}
+window.acceptPath=setPath;
+for(const type of ['file','folder'])$(type).onclick=action(async()=>{
+  const result=await api('pick',{kind:type});if(result.path)setPath(result.path);
+});
+for(const type of ['dragenter','dragover','drop','dragleave']){
+  document.addEventListener(type,e=>{e.preventDefault();$('drop').classList.toggle('over',type==='dragover'||type==='dragenter')});
+}
+$('check').onclick=action(async()=>{
+  if(!$('path').value.trim())return notice('Укажите путь');
+  $('check').disabled=true;show('check','Поиск…');
+  try{
+    let r=await api('check-lock',{path:$('path').value});
+    while(!r.message){
+      const list=r.holders.map(p=>p.name+' · PID '+p.pid+' · '+p.sources.join(', ')).join('\n');
+      const warning=r.force?'Принудительное завершение может привести к потере несохранённых данных. Затем объект будет перемещён в Корзину.':'Будет запрошено мягкое закрытие приложений. Возможна потеря несохранённых данных. Объект будет перемещён в Корзину.';
+      const body=[r.path,'Проверено файлов: '+r.checked,list,...r.notes,r.code?warning:''].filter(Boolean).join('\n\n');
+      if(!await ask(r.force?'Остались держатели':'Результат проверки',body,r.code?(r.force?'Завершить принудительно':'Освободить и удалить'):null))return;
+      if(!await explorer(r.holders))return;
+      r=await api('unlock-delete',{path:r.path,holders:r.holders.map(ref),code:r.code,confirmed:true,explorer:true,force:!!r.force});
+    }
+    notice(r.message);$('path').value='';
+  }finally{$('check').disabled=false;show('check','Проверить')}
+});
+$('path').onkeydown=e=>{if(e.key==='Enter')$('check').click()};
+
+const rows=[];
+function renderProcesses(){
+  const procs=latest.processes.slice().sort((a,b)=>b[sort]-a[sort]);
+  while(rows.length<procs.length){
+    const button=document.createElement('button');
+    button.className='proc cols';
+    for(let i=0;i<3;i++)button.append(document.createElement('span'));
+    button.onclick=()=>select(button.proc,true);
+    $('list').append(button);rows.push(button);
+  }
+  rows.forEach((button,i)=>{
+    const p=procs[i];button.hidden=!p;if(!p)return;
+    button.proc=p;
+    button.children[0].textContent=p.name;button.children[1].textContent=p.cpu.toFixed(1)+'%';
+    button.children[2].textContent=mb(p.ram);
+    button.classList.toggle('chosen',!!chosen&&key(chosen)===key(p));
+  });
+  if(chosen){
+    const next=procs.find(p=>key(p)===key(chosen));
+    if(next)select(next,pinned);else select(null,false);
+  }
+}
+for(const [id,type] of [['sortCpu','cpu'],['sortRam','ram']]){
+  $(id).onclick=()=>{
+    sort=type;
+    for(const name of ['sortCpu','sortRam']){
+      $(name).classList.toggle('sorted',id===name);show(name,name.slice(4).toUpperCase()+(id===name?' ↓':''));
+    }
+    if(latest)renderProcesses();
+  };
+}
+const traces={};
+for(const k of ['cpu','ram','rate']){
+  const el=$('g'+k),ns='http://www.w3.org/2000/svg';
+  el.setAttribute('viewBox','0 0 300 48');el.setAttribute('preserveAspectRatio','none');
+  const area=document.createElementNS(ns,'path'),line=document.createElementNS(ns,'path');
+  area.setAttribute('fill','currentColor');area.setAttribute('opacity','.10');
+  line.setAttribute('fill','none');line.setAttribute('stroke','currentColor');line.setAttribute('stroke-width','1.8');
+  el.append(area,line);const values=[];
+  traces[k]=v=>{
+    values.push(v);if(values.length>61)values.shift();
+    const max=k==='rate'?Math.max(1,...values):100;
+    const x=(61-values.length)*5;
+    const d=values.map((n,i)=>(i?'L':'M')+(x+i*5)+' '+(45-42*n/max)).join('');
+    line.setAttribute('d',d);area.setAttribute('d',d+'L300 48L'+x+' 48Z');
+  };
+}
+let audio,osc,gain,hum=false,load=0,previousNotice='';
+$('sound').onclick=async()=>{
+  try{
+    if(!audio){
+      audio=new AudioContext();osc=audio.createOscillator();gain=audio.createGain();
+      osc.type='triangle';osc.frequency.value=54;gain.gain.value=0;
+      osc.connect(gain).connect(audio.destination);osc.start();
+    }
+    hum=!hum;
+    if(hum)await audio.resume();
+    gain.gain.setTargetAtTime(hum?.025:0,audio.currentTime,.05);
+    $('sound').setAttribute('aria-pressed',String(hum));show('soundText',hum?'Гул вкл.':'Гул выкл.');
+  }catch(e){notice('Звук недоступен')}
+};
+const pad=n=>String(n).padStart(2,'0');
+const hotIds=new Set(),lowered=new Map();
+let lastOwners='',demoTime=Date.now()/1000;
+function control(parent,label,fn){
+  const b=document.createElement('button');b.textContent=label;b.onclick=action(fn);parent.append(b);
+}
+async function priority(p,restore){
+  if(!await ask('Изменить приоритет?',p.name+' · PID '+p.pid,restore?'Вернуть исходный':'Снизить до BELOW_NORMAL'))return;
+  const r=await api('priority',{...ref(p),restore,confirmed:true});
+  if(restore)lowered.delete(key(p));else lowered.set(key(p),p);
+  notice(r.message);lastOwners='refresh';
+}
+function diagnostics(s){
+  const m=s.monitor,b=m.boot;
+  if(s.demo){
+    m.heat.CPU={temp:86,source:'ДЕМО',load:12,slope:7.8,warn:true,hardware:true};
+    m.crash={name:'DemoApp.exe',what:'Ошибка приложения',stamp:demoTime,confidence:'средняя',
+      cause:'Нарушение доступа к памяти в области Direct3D 11',advice:'Проверьте настройки графики.',
+      raw:['ДЕМО · 0xc0000005 · d3d11.dll'],box:Array.from({length:11},(_,i)=>({stamp:demoTime-10+i,cpu:36+i,ram:70+i,top:[{name:'DemoApp.exe',cpu:30+i,ram:1258291200}]}))};
+  }
+  show('demoTag',s.demo?'ДЕМО':'');
+  const c=m.crash;$('incident').hidden=!c;
+  if(c){
+    show('incidentTitle',c.what+' · '+c.name);
+    show('report',[new Date(c.stamp*1000).toLocaleTimeString(),'Вероятная причина — '+c.cause,'Уверенность — '+c.confidence,c.advice,...c.raw].join('\n'));
+    show('frames',c.box.map(f=>new Date(f.stamp*1000).toLocaleTimeString()+' · CPU '+f.cpu+'% · RAM '+f.ram+'%\n'+f.top.map(p=>p.name+' '+p.cpu+'% '+mb(p.ram)).join(' · ')).join('\n\n'));
+  }
+  show('journal',m.errors.length?'Журнал недоступен · '+m.errors.join(', '):c?'Последнее событие':'Вылетов не зафиксировано');
+  const warnings=[],owners=new Map();hotIds.clear();
+  $('heatRows').replaceChildren();
+  for(const [kind,h] of Object.entries(m.heat)){
+    const el=document.createElement('p');el.className=h.warn?'hot':'';
+    const sensor=h.estimated?Math.round(h.temp)+'°C ('+h.source+')':h.temp+' °C · '+h.source;
+    el.textContent=kind+'   '+(h.temp==null?'Нет данных':sensor+(h.slope==null?'':' · '+(h.slope>0?'+':'')+h.slope+' °C/мин')+(h.load==null?'':' · '+h.load+'%'));
+    $('heatRows').append(el);
+    if(h.hardware)warnings.push(kind+' · Возможен аппаратный перегрев: проверьте пыль, кулеры или термопасту');
+    else if(h.warn)warnings.push(kind+(h.estimated?' · устойчиво высокая нагрузка (оценка)':' · высокая температура'));
+    if(h.owner&&!s.demo){owners.set(key(h.owner),h.owner);hotIds.add(key(h.owner))}
+  }
+  show('warning',warnings.join('\n'));
+  const ids=Array.from(owners.keys()).join(',')+'|'+Array.from(lowered.keys()).join(',');
+  if(ids!==lastOwners){
+    lastOwners=ids;$('culprits').replaceChildren();$('restoreList').replaceChildren();
+    for(const [id,p] of owners){
+      const title=document.createElement('p');title.textContent='Основная нагрузка · '+p.name+' · PID '+p.pid;$('culprits').append(title);
+      if(!lowered.has(id))control($('culprits'),'Снизить приоритет',()=>priority(p,false));
+      control($('culprits'),'Завершить',()=>endProcess(p));
+    }
+    for(const p of lowered.values())control($('restoreList'),'Вернуть приоритет · '+p.name,()=>priority(p,true));
+  }
+  const timer=b.eta==null?'—':pad(Math.floor(b.eta/60))+':'+pad(b.eta%60);
+  show('etaBoot',timer);show('bootText',[b.status,b.label,b.age==null?'':(b.recent?'Недавно включён':'Вне окна запуска')+' · '+Math.floor(b.age/60)+' мин',b.error].filter(Boolean).join('\n'));
+  show('startupCount','Автозагрузка · '+m.startup.length);show('autoruns',m.startup.join('\n'));
+  show('ranking',m.ranking.map(r=>r.name+' · '+r.seconds+' с CPU · '+r.mb+' МБ I/O').join('\n'));
+  const alert=[c?.stamp,...warnings,...owners.keys()].filter(Boolean).join('|');
+  $('diagButton').classList.toggle('alert',!!alert);
+  s.temp=Math.max(...Object.values(m.heat).map(h=>h.temp||0))||null;
+}
+const screenPanel=node('section',null);
+screenPanel.append(node('h2','Экранное время'));
+const stats=node('div',null);stats.id='screenStats';
+for(const [id,label] of [['today','Сегодня'],['session','Без перерыва']]){
+  const field=node('div',null),value=node('span','—');value.id=id;field.append(value,node('small',label));stats.append(field);
+}
+const topApps=node('p','');topApps.id='topApps';
+const clearTime=node('button','Очистить историю');clearTime.id='clearTime';
+clearTime.onclick=action(async()=>{
+  if(await ask('Очистить историю?','Будут удалены локальные данные экранного времени за все дни.','Очистить')){
+    await api('clear-screen',{confirmed:true});notice('История очищена');
+  }
+});
+screenPanel.append(stats,topApps,clearTime);$('diagnostics').append(screenPanel);
+const duration=n=>[Math.floor(n/3600),Math.floor(n/60)%60,Math.floor(n%60)].map(pad).join(':');
+function secondsLabel(n){
+  return n>=60?Math.floor(n/60)+' мин '+n%60+' сек':n+' сек';
+}
+let historySignature='';
+function renderLaunch(current,history){
+  const status=$('launchStatus'),bar=$('progress');
+  const phase=current?.phase||'idle';
+  const label=phase==='starting'
+    ?(current.first?'Первый запуск '+current.name+'… Оценка: ~':'Запуск '+current.name+'… Осталось примерно ')+secondsLabel(current.remaining)
+    :phase==='done'?current.name+' запустился за '+current.seconds.toFixed(1)+' сек':'Ожидание запуска';
+  if(status.textContent!==label)status.textContent=label;
+  if(status.className!==phase)status.className=phase;
+  bar.hidden=phase!=='starting';bar.value=current?.percent||0;
+  const signature=JSON.stringify(history);
+  if(signature!==historySignature){
+    historySignature=signature;
+    $('launchHistory').replaceChildren(...history.slice(0,4).map(item=>{
+      const row=node('div',null,'row spread');
+      row.append(node('span',item.name),node('time',item.seconds.toFixed(1)+' сек'));
+      return row;
+    }));
+  }
+}
+function render(s){
+  if(s.schema!==1||!s.ready)return;
+  diagnostics(s);
+  show('today',duration(s.screen.today));show('session',duration(s.screen.session));
+  topApps.textContent=[s.screen.paused?'Пауза':'Топ приложений',...s.screen.top.map(([name,n])=>name+' · '+duration(n)),s.screen.error].filter(Boolean).join('\n');
+  latest=s;load=Math.min(1,(s.cpu*.65+s.ram*.35)/100+(s.temp===null?0:Math.max(0,s.temp-45)/190));
+  if(hum){
+    osc.frequency.setTargetAtTime(44+load*73,audio.currentTime,.25);
+    gain.gain.setTargetAtTime(.018+load*.04,audio.currentTime,.25);
+  }
+  show('count',s.processes.length+' / '+s.count);
+  show('cpu',s.cpu.toFixed(1)+'%');show('ram',s.ram.toFixed(1)+'%');
+  show('used',(s.used/2**30).toFixed(1)+' / '+Math.round(s.total/2**30)+' ГБ');
+  show('rate',s.disk===null?'—':s.rate.toFixed(1));show('gpu',s.monitor.heat.GPU.temp==null?'':(s.monitor.heat.GPU.estimated?'GPU ~':'GPU ')+Math.round(s.monitor.heat.GPU.temp)+'°C');
+  for(const k in traces)traces[k](s[k]);
+  renderProcesses();
+  if(s.notice&&s.notice!==previousNotice)notice(s.notice);previousNotice=s.notice;
+  renderLaunch(s.launch,s.launches||[]);
+}
+function connect(){
+  if(!token){notice('Откройте HUD через backend.py');return}
+  socket=new WebSocket('ws://'+location.host+'/ws',token);
+  socket.onmessage=e=>{
+    const s=JSON.parse(e.data);
+    $('connection').classList.toggle('live',s.ready);show('connection',s.ready?'В сети':'Сбор данных');
+    render(s);
+  };
+  socket.onclose=()=>{
+    $('connection').classList.remove('live');show('connection','Переподключение');
+    setTimeout(connect,1300);
+  };
+}
+connect();setInterval(()=>show('clock',new Date().toLocaleTimeString('ru-RU')),1000);
+function fallback(reason){
+  $('offline').hidden=false;show('reason','3D недоступно');
+  show('hint',reason+' Показатели и список процессов остаются доступны.');
+  show('instructions','Выберите процесс в списке справа');
+}
+const deadline=setTimeout(()=>fallback('Проверьте подключение к CDN.'),8500);
+Promise.all([import('three'),import('three/addons/controls/OrbitControls.js')])
+  .then(([T,{OrbitControls}])=>scene3D(T,OrbitControls))
+  .catch(e=>{clearTimeout(deadline);fallback('Для сцены нужны интернет и WebGL 2.');console.warn(e)});
+function scene3D(T,OrbitControls){
+  const host=$('space'), scene=new T.Scene(), camera=new T.PerspectiveCamera(41,1,.1,120);
+  const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'});
+  renderer.setPixelRatio(Math.min(1.65,devicePixelRatio));
+  const canvas=renderer.domElement;
+  camera.position.set(0,3.6,14.7);
+  const controls=new OrbitControls(camera,canvas);
+  controls.enableDamping=true;controls.enablePan=false;controls.minDistance=7;controls.maxDistance=26;
+  function resize(){
+    if(!host.clientHeight)return;
+    camera.aspect=host.clientWidth/host.clientHeight;camera.updateProjectionMatrix();
+    renderer.setSize(host.clientWidth,host.clientHeight);
+  }
+  new ResizeObserver(resize).observe(host);resize();
+  const color=new T.Color(),cyan=new T.Color(0x35ffe0),amber=new T.Color(0xff5267);
+  const core=new T.Group();scene.add(core);
+  const orb=new T.Mesh(new T.SphereGeometry(1.17,64,48),new T.ShaderMaterial({
+    uniforms:{t:{value:0},tint:{value:color}},
+    vertexShader:'varying vec3 n; varying vec3 v; varying vec3 pos; void main(){pos=position;n=normalMatrix*normal;vec4 p=modelViewMatrix*vec4(position,1.);v=-p.xyz;gl_Position=projectionMatrix*p;}',
+    fragmentShader:`uniform float t;uniform vec3 tint;varying vec3 n;varying vec3 v;varying vec3 pos;
+    void main(){
+      float f=1.-max(0.,dot(normalize(n),normalize(v)));
+      vec3 p=pos;
+      for(int i=1;i<5;i++){float a=float(i);p+=.23/a*sin(p.yzx*4.*a+t*.8+cos(p.zxy*a*3.-t));}
+      float vein=pow(1.-abs(sin(10.*p.y+3.*p.x+t)),5.);
+      float glow=pow(f,.6);
+      vec3 c=tint*(.12+.82*glow+.45*vein+.18*cos(13.*p.z+t))+vec3(.6,.94,1.)*(pow(f,3.)+vein*.32);
+      gl_FragColor=vec4(c,1.);
+    }`
+  }));
+  core.add(orb);
+  const skin=new T.Mesh(new T.IcosahedronGeometry(1.28,3),new T.MeshBasicMaterial({wireframe:true,transparent:true,opacity:.17,blending:T.AdditiveBlending}));
+  core.add(skin);
+  const tex=document.createElement('canvas');tex.width=tex.height=128;
+  const ctx=tex.getContext('2d'),gradient=ctx.createRadialGradient(64,64,0,64,64,64);
+  for(const [r,a] of [[0,1],[.22,.65],[.55,.16],[1,0]])gradient.addColorStop(r,'rgba(255,255,255,'+a+')');
+  ctx.fillStyle=gradient;ctx.fillRect(0,0,128,128);
+  const haloMap=new T.CanvasTexture(tex);
+  function glow(parent,size,opacity){
+    const s=new T.Sprite(new T.SpriteMaterial({map:haloMap,transparent:true,opacity,depthWrite:false,blending:T.AdditiveBlending}));
+    s.scale.setScalar(size);parent.add(s);return s;
+  }
+  const halo=glow(core,6.8,.7);
+  const stars=[];
+  for(let i=0;i<1600;i++){
+    const a=Math.random()*Math.PI*2,r=1.45+Math.random()**1.8*5.8;
+    stars.push(Math.cos(a)*r,(Math.random()-.5)*r*.9,Math.sin(a)*r);
+  }
+  const dustGeometry=new T.BufferGeometry();
+  dustGeometry.setAttribute('position',new T.Float32BufferAttribute(stars,3));
+  const dust=new T.Points(dustGeometry,new T.PointsMaterial({size:.024,color:0x93cfee,opacity:.54,transparent:true,blending:T.AdditiveBlending}));
+  scene.add(dust);
+  scene.add(new T.AmbientLight(0xc6ddff,1.2),new T.PointLight(0x69ffff,45));
+  const light=new T.DirectionalLight(0xffffff,2.6);light.position.set(-4,6,5);scene.add(light);
+  const lanes=[],pool=[],ball=new T.SphereGeometry(1,24,16);
+  for(let i=0;i<5;i++){
+    const lane=new T.Group(),radius=2.15+.73*i;
+    lane.rotation.set([.46,-.46,.19,.65,-.25][i],i*.41,(i-2)*.24);
+    const pts=[];
+    for(let j=0;j<192;j++){const a=j*Math.PI/96;pts.push(new T.Vector3(radius*Math.cos(a),0,radius*Math.sin(a)))}
+    lane.add(new T.LineLoop(new T.BufferGeometry().setFromPoints(pts),new T.LineBasicMaterial({color:i%2?0x9a8bff:0x53cfff,transparent:true,opacity:.32})));
+    scene.add(lane);lanes.push(lane);
+    for(let j=0;j<6;j++){
+      const m=new T.Mesh(ball,new T.MeshStandardMaterial({roughness:.27,metalness:.22,emissiveIntensity:.4}));
+      m.visible=false;lane.add(m);
+      m.userData={angle:j*Math.PI/3+i*.7,radius,glow:glow(m,5.5,.54)};
+      pool.push(m);
+    }
+  }
+
+  let snapshot,drag,hoverTimer,selected,frame=0,phase=0,power=0;
+  const ray=new T.Raycaster(),pointer=new T.Vector2(),clock=new T.Clock();
+  function hit(e){
+    const box=canvas.getBoundingClientRect();
+    pointer.set((e.clientX-box.left)/box.width*2-1,1-(e.clientY-box.top)/box.height*2);
+    ray.setFromCamera(pointer,camera);
+    const found=ray.intersectObjects([orb,...pool.filter(m=>m.visible)],false)[0];
+    return found?.object.userData.proc;
+  }
+  canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY]});
+  canvas.addEventListener('pointerup',e=>{
+    if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5){
+      const p=hit(e);select(p,!!p);
+    }
+    drag=null;
+  });
+  canvas.addEventListener('pointermove',e=>{
+    if(e.buttons)return;
+    const p=hit(e);canvas.style.cursor=p?'pointer':'grab';
+    if(!pinned){
+      clearTimeout(hoverTimer);
+      if(p)select(p,false);
+      else hoverTimer=setTimeout(()=>{if(!pinned)select(null,false)},450);
+    }
+  });
+  $('card').onpointerenter=()=>{clearTimeout(hoverTimer);pinned=true};
+  function assign(){
+    const next=new Map(latest.processes.map(p=>[key(p),p]));
+    for(const m of pool){
+      const d=m.userData;
+      d.proc=d.proc&&next.get(key(d.proc));
+      if(d.proc)next.delete(key(d.proc));
+    }
+    const arrivals=next.values();
+    const largest=Math.max(1,...latest.processes.map(p=>p.ram));
+    for(const m of pool){
+      const d=m.userData;
+      if(!d.proc)d.proc=arrivals.next().value;
+      m.visible=!!d.proc;if(!m.visible)continue;
+      d.size=.075+.215*d.proc.ram/largest;
+      d.speed=.075+d.proc.cpu*.035;
+      m.material.color.setHSL(.49+.24*d.proc.ram/largest,.88,.62);
+      if(hotIds.has(key(d.proc)))m.material.color.setHex(0xff2606);
+      m.material.emissive.copy(m.material.color);d.glow.material.color.copy(m.material.color);
+    }
+    snapshot=latest;
+  }
+  function draw(ms){
+    frame=requestAnimationFrame(draw);
+    if($('dashboard').hidden||document.hidden)return;
+    const dt=Math.min(clock.getDelta(),.08);
+    if(latest&&latest!==snapshot)assign();
+    power+=(load-power)*Math.min(1,dt*4);phase+=dt*(1+power*3);
+    color.copy(cyan).lerp(amber,power);orb.material.uniforms.t.value=phase;
+    skin.material.color.copy(color);halo.material.color.copy(color);
+    core.rotation.y=phase*.37;skin.rotation.z=-phase*.23;
+    core.scale.setScalar(1+(.025+power*.12)*Math.sin(phase*2.2));
+    dust.rotation.y=-phase*.035;
+    selected=chosen&&key(chosen);
+    for(const m of pool){
+      if(!m.visible)continue;
+      const d=m.userData;d.angle+=dt*d.speed;
+      m.position.set(d.radius*Math.cos(d.angle),0,d.radius*Math.sin(d.angle));
+      const active=key(d.proc)===selected;
+      m.scale.setScalar(d.size*(active?1.38:1));d.glow.material.opacity=active?1:.49;
+    }
+    controls.update();renderer.render(scene,camera);
+  }
+  canvas.addEventListener('webglcontextlost',()=>{cancelAnimationFrame(frame);canvas.remove();fallback('Контекст WebGL потерян.')});
+  draw(0);host.append(canvas);clearTimeout(deadline);$('offline').hidden=true;
+  show('instructions','Вращение мышью · Колесо для масштаба');
+}
+</script>
+</body>
+</html>
